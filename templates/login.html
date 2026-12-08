@@ -14,6 +14,9 @@
     <!-- Loading Spinner -->
     <div id="loader" style="display: none; margin: 20px auto;" class="spinner"></div>
 
+    <!-- Status / Error Message Box -->
+    <div id="auth-message-box" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.9rem; text-align: left;"></div>
+
     <!-- Firebase Auth Container (Buttons will render here) -->
     <div id="firebaseui-auth-container"></div>
 </div>
@@ -27,25 +30,41 @@
 <link type="text/css" rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/6.0.2/firebase-ui-auth.css" />
 
 <script>
-    // 1. Initialize Firebase (PASTE YOUR INWIT TV FIREBASE CONFIG HERE)
+    // 1. Initialize Firebase for the "inwit-identity" project
     const firebaseConfig = {
-        apiKey: "YOUR_API_KEY",
-        authDomain: "YOUR_PROJECT.firebaseapp.com",
-        projectId: "YOUR_PROJECT_ID",
-        storageBucket: "YOUR_PROJECT.appspot.com",
-        messagingSenderId: "YOUR_SENDER_ID",
-        appId: "YOUR_APP_ID"
+        apiKey: "AIzaSyDDQGrgS_WUK3kr-GjqDtavdpEVMlnOX1A",
+        authDomain: "inwit-identity.firebaseapp.com",
+        projectId: "inwit-identity",
+        storageBucket: "inwit-identity.firebasestorage.app",
+        messagingSenderId: "1039491664302",
+        appId: "1:1039491664302:web:7a37c1d079db2e5254e03f",
+        measurementId: "G-R0GT6QZ7VD"
     };
-    firebase.initializeApp(firebaseConfig);
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
+
+    const requestedRole = {{ (requested_role or 'user') | tojson }};
+
+    function showAuthMessage(msg) {
+        const box = document.getElementById('auth-message-box');
+        const container = document.getElementById('firebaseui-auth-container');
+        const loader = document.getElementById('loader');
+        loader.style.display = 'none';
+        container.style.display = 'block';
+        box.textContent = msg;
+        box.style.display = 'block';
+    }
 
     // 2. Initialize the FirebaseUI Widget using Firebase.
-    var ui = new firebaseui.auth.AuthUI(firebase.auth());
+    var ui = firebaseui.auth.AuthUI.getInstance() || new firebaseui.auth.AuthUI(firebase.auth());
 
     // 3. Configure FirebaseUI
     var uiConfig = {
         callbacks: {
             signInSuccessWithAuthResult: function(authResult, redirectUrl) {
-                // Show loading spinner
+                // Hide prior messages & show loading spinner
+                document.getElementById('auth-message-box').style.display = 'none';
                 document.getElementById('firebaseui-auth-container').style.display = 'none';
                 document.getElementById('loader').style.display = 'block';
 
@@ -59,7 +78,7 @@
                         },
                         body: JSON.stringify({
                             idToken: idToken,
-                            role: "{{ requested_role }}" // Tells backend if they want to be an organizer
+                            role: requestedRole // Tells backend if they want to be an organizer
                         })
                     })
                     .then(response => response.json())
@@ -67,13 +86,23 @@
                         if (data.redirect) {
                             window.location.href = data.redirect;
                         } else {
-                            alert("Login failed: " + data.error);
-                            window.location.reload();
+                            showAuthMessage("Login failed: " + (data.error || "Unable to verify session."));
                         }
+                    })
+                    .catch(() => {
+                        showAuthMessage("Network error while completing login. Please try again.");
                     });
+                }).catch(() => {
+                    showAuthMessage("Unable to retrieve Firebase ID token. Please try again.");
                 });
                 // Return false so UI doesn't try to redirect automatically
-                return false; 
+                return false;
+            },
+            signInFailure: function(error) {
+                if (error && error.message) {
+                    showAuthMessage(error.message);
+                }
+                return Promise.resolve();
             }
         },
         signInFlow: 'popup',
